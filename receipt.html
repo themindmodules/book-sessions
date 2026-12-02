@@ -16,6 +16,41 @@
   <script src="core.js"></script>
   <script src="api.js"></script>
   <script>
+  /*
+   * A plain upi:// link opens whatever app the phone has set as default for UPI
+   * (often WhatsApp). These buttons open a specific app instead.
+   */
+  const PAY_APPS = [
+    { name: 'Google Pay', pkg: 'com.google.android.apps.nbu.paisa.user', ios: 'gpay://upi/pay?' },
+    { name: 'PhonePe',    pkg: 'com.phonepe.app',                        ios: 'phonepe://pay?' },
+    { name: 'Paytm',      pkg: 'net.one97.paytm',                        ios: 'paytmmp://pay?' }
+  ];
+  function renderPayButtons(upi, upiId, amount) {
+    const box = $('#payBtns');
+    const q = upi.split('?')[1];
+    const ua = navigator.userAgent;
+    const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+    let html = '';
+    if (android || ios) {
+      html += '<div class="small muted" style="margin:12px 0 6px">Pay on this phone with:</div><div class="payrow">' +
+        PAY_APPS.map(a => {
+          const href = android ? 'intent://pay?' + q + '#Intent;scheme=upi;package=' + a.pkg + ';end' : a.ios + q;
+          return '<a class="btn sm primary" href="' + esc(href) + '">' + a.name + '</a>';
+        }).join('') + '</div>' +
+        '<a class="small" style="display:inline-block;margin-top:6px" href="' + esc(upi) + '">Other UPI app</a>';
+    } else {
+      html += '<div class="small muted" style="margin-top:10px">Scan the QR with your phone’s UPI app.</div>';
+    }
+    html += '<div class="payrow" style="margin-top:10px">' +
+      '<button class="btn sm" data-copy="' + esc(upiId) + '">Copy UPI ID</button>' +
+      '<button class="btn sm" data-copy="' + esc(String(amount)) + '">Copy amount</button></div>';
+    box.innerHTML = html;
+    box.querySelectorAll('[data-copy]').forEach(btn => btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copy); toast('Copied: ' + btn.dataset.copy); }
+      catch (e) { prompt('Copy this:', btn.dataset.copy); }
+    });
+  }
+
   (async function () {
     demoBanner();
     const id = param('id'), t = param('t');
@@ -83,7 +118,7 @@
               <div class="small">UPI ID: <b>${esc(S.upiId)}</b></div>
               <div class="small muted">Payee: ${esc(S.payeeName || S.ownerName || '')}</div>
               ${S.qrWithAmount ? '' : `<div class="small" style="margin-top:8px;padding:8px 10px;background:var(--warn-bg);color:var(--warn);border-radius:8px">Enter <b>${money(b.price)}</b> as the amount and write <b>${esc(b.id)}</b> in the note.</div>`}
-              <a class="btn primary sm no-print" style="margin-top:12px" href="${esc(upi)}">Open in UPI app</a>
+              <div class="no-print paybtns" id="payBtns"></div>
             </div>
           </div>` : ''}
 
@@ -102,6 +137,7 @@
       </div>`;
 
     if (showQR) {
+      renderPayButtons(upi, S.upiId, b.price);
       if (window.QRCode) new QRCode($('#qr'), { text: upi, width: 170, height: 170, correctLevel: QRCode.CorrectLevel.M });
       else $('#qr').innerHTML = '<div class="small muted" style="width:170px;padding:20px">QR could not load. Use the UPI ID instead.</div>';
     }

@@ -152,6 +152,7 @@ textarea.input { resize: vertical; min-height: 70px; }
 .r-pay { display: flex; gap: 24px; align-items: center; margin-top: 24px; padding: 20px; border: 1.5px dashed #cfc8b8; border-radius: 14px; flex-wrap: wrap; }
 .r-pay .qr { background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
 .r-pay .qr img, .r-pay .qr canvas { display: block; }
+.payrow { display: flex; gap: 8px; flex-wrap: wrap; }
 .r-paid { margin-top: 24px; padding: 18px 20px; background: var(--ok-bg); border-radius: 14px; font-size: 14px; }
 .stamp { position: absolute; top: 120px; right: 34px; transform: rotate(-14deg); border: 3px solid var(--ok); color: var(--ok); font-weight: 800; font-size: 30px; letter-spacing: .15em; padding: 4px 16px; border-radius: 10px; opacity: .8; pointer-events: none; }
 .r-foot { margin-top: 26px; font-size: 13px; color: var(--muted); text-align: center; }
