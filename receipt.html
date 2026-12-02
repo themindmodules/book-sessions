@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payment Receipt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app"><div class="spinner"></div></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="config.js"></script>
+  <script src="core.js"></script>
+  <script src="api.js"></script>
+  <script>
+  (async function () {
+    demoBanner();
+    const id = param('id'), t = param('t');
+    let r;
+    try {
+      if (!id || !t) throw new Error('This link is incomplete. Please use the link from your email.');
+      r = await API.call('receipt', { id: id, token: t });
+    } catch (e) {
+      $('#app').innerHTML = '<div class="receipt empty"><h2>Receipt not found</h2><p>' + esc(e.message) + '</p></div>';
+      return;
+    }
+    const b = r.booking, S = r.settings;
+    document.title = 'Receipt ' + b.id + ' — ' + S.businessName;
+
+    const paid = b.payment === 'paid';
+    const statusMap = {
+      pending:   ['b-pending',   '⏳ Awaiting confirmation — you\'ll get an email with payment details once your slot is confirmed.'],
+      confirmed: paid ? ['b-paid', '✔ Confirmed & paid. See you there!'] : ['b-confirmed', '✔ Confirmed — payment due. Scan the QR below to pay.'],
+      rejected:  ['b-rejected',  'This slot could not be confirmed. Please book another slot.'],
+      cancelled: ['b-cancelled', 'This booking was cancelled.']
+    };
+    const sm = statusMap[b.status] || statusMap.pending;
+    const showQR = b.status === 'confirmed' && !paid && S.upiId;
+    const upi = core_upiLink(S, b.price, b.id);
+    const issued = fmtStamp(b.decidedAt || b.createdAt);
+    const desc = esc(b.serviceName) + (b.tierLabel ? ' — ' + esc(b.tierLabel) : '');
+
+    $('#app').innerHTML = `
+      <div class="receipt">
+        ${paid ? '<div class="stamp">PAID</div>' : ''}
+        <div class="r-head">
+          <div>
+            <div class="r-brand">${esc(S.businessName)}</div>
+            <div class="muted small">${esc(S.ownerName || '')}${S.upiId ? ' · UPI: ' + esc(S.upiId) : ''}</div>
+          </div>
+          <div class="r-meta">
+            <div class="r-title">RECEIPT</div>
+            <div class="r-no">${esc(b.id)}</div>
+            <div class="muted">Issued ${esc(issued)}</div>
+          </div>
+        </div>
+
+        <div class="r-status ${sm[0]}">${sm[1]}</div>
+
+        <div class="r-cols">
+          <div><div class="lab">Billed to</div><b>${esc(b.name)}</b><br>${esc(b.email || '')}${b.phone ? '<br>' + esc(b.phone) : ''}</div>
+          ${b.date ? `<div><div class="lab">Session</div><b>${esc(fmtDate(b.date))}</b><br>${fmtTime(b.time)}${b.minutes ? ' · ' + esc(b.minutes) + ' min' : ''}</div>` : '<div></div>'}
+        </div>
+
+        <table class="r-items">
+          <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+          <tbody><tr>
+            <td><b>${desc}</b>${b.topic ? '<br><span class="muted small">Topic: ' + esc(b.topic) + '</span>' : ''}${b.notes && b.source === 'manual' ? '<br><span class="muted small">' + esc(b.notes) + '</span>' : ''}</td>
+            <td>${money(b.price)}</td>
+          </tr></tbody>
+          <tfoot><tr><td>Total ${paid ? 'paid' : 'payable'}</td><td>${money(b.price)}</td></tr></tfoot>
+        </table>
+
+        ${showQR ? `
+          <div class="r-pay">
+            <div class="qr" id="qr"></div>
+            <div style="flex:1;min-width:200px">
+              <div class="lab muted small" style="text-transform:uppercase;letter-spacing:.1em;font-weight:700">Pay with any UPI app</div>
+              <div style="font-family:var(--serif);font-size:30px;font-weight:600;margin:4px 0">${money(b.price)}</div>
+              <div class="small">UPI ID: <b>${esc(S.upiId)}</b></div>
+              <div class="small muted">Payee: ${esc(S.payeeName || S.ownerName || '')}</div>
+              <a class="btn primary sm no-print" style="margin-top:12px" href="${esc(upi)}">Open in UPI app</a>
+            </div>
+          </div>` : ''}
+
+        ${paid ? `
+          <div class="r-paid">
+            <b>Payment received</b> on ${esc(fmtStamp(b.paidAt))}
+            ${b.payMethod ? ' · via ' + esc(b.payMethod) : ''}
+            ${b.txnRef ? '<br>Transaction ref / UTR: <b>' + esc(b.txnRef) + '</b>' : ''}
+          </div>` : ''}
+
+        ${S.receiptNote ? '<div class="r-foot">' + esc(S.receiptNote) + '</div>' : ''}
+      </div>
+      <div class="r-actions no-print">
+        <button class="btn primary" onclick="window.print()">Download / Print PDF</button>
+        <a class="btn" href="index.html">Back to booking</a>
+      </div>`;
+
+    if (showQR) {
+      if (window.QRCode) new QRCode($('#qr'), { text: upi, width: 170, height: 170, correctLevel: QRCode.CorrectLevel.M });
+      else $('#qr').innerHTML = '<div class="small muted" style="width:170px;padding:20px">QR could not load. Use the UPI ID instead.</div>';
+    }
+  })();
+  </script>
+</body>
+</html>
