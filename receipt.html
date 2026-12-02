@@ -82,6 +82,7 @@
               <div style="font-family:var(--serif);font-size:30px;font-weight:600;margin:4px 0">${money(b.price)}</div>
               <div class="small">UPI ID: <b>${esc(S.upiId)}</b></div>
               <div class="small muted">Payee: ${esc(S.payeeName || S.ownerName || '')}</div>
+              ${S.qrWithAmount ? '' : `<div class="small" style="margin-top:8px;padding:8px 10px;background:var(--warn-bg);color:var(--warn);border-radius:8px">Enter <b>${money(b.price)}</b> as the amount and write <b>${esc(b.id)}</b> in the note.</div>`}
               <a class="btn primary sm no-print" style="margin-top:12px" href="${esc(upi)}">Open in UPI app</a>
             </div>
           </div>` : ''}

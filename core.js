@@ -109,11 +109,22 @@ function core_fmtTime(t) {
   const m = core_toMin(t), h = Math.floor(m / 60), mm = m % 60;
   return ((h + 11) % 12 + 1) + ':' + core_pad(mm) + (h < 12 ? ' AM' : ' PM');
 }
+/*
+ * UPI apps (GPay/PhonePe) often decline QR / links with a pre-filled amount when the
+ * UPI ID is a personal (non-merchant) account. So by default the QR carries only the
+ * UPI ID + name and the customer types the amount. Turn on settings.qrWithAmount once
+ * you use a business / merchant UPI ID.
+ */
 function core_upiLink(S, amount, id) {
-  return 'upi://pay?pa=' + encodeURIComponent(S.upiId || '') +
-    '&pn=' + encodeURIComponent(S.payeeName || S.ownerName || '') +
-    '&am=' + Number(amount || 0).toFixed(2) +
-    '&cu=INR&tn=' + encodeURIComponent('Receipt ' + id);
+  let u = 'upi://pay?pa=' + encodeURIComponent(String(S.upiId || '').trim()).replace(/%40/g, '@') +
+    '&pn=' + encodeURIComponent(String(S.payeeName || S.ownerName || '').trim()) + '&cu=INR';
+  if (S.qrWithAmount) u += '&am=' + Number(amount || 0).toFixed(2) + '&tn=' + encodeURIComponent(String(id).replace(/[^A-Za-z0-9]/g, ''));
+  return u;
+}
+function core_payHint(S, b) {
+  return S.qrWithAmount
+    ? 'Amount is filled in automatically.'
+    : 'Enter ' + core_money(b.price) + ' as the amount, and write ' + b.id + ' in the payment note.';
 }
 
 function core_publicSettings(S) {
@@ -178,6 +189,7 @@ function core_validateConfig(c) {
   const S = c.settings;
   S.windowDays = Math.max(1, Math.min(90, Number(S.windowDays) || 14));
   S.minNoticeHours = Math.max(0, Number(S.minNoticeHours) || 0);
+  S.qrWithAmount = S.qrWithAmount === true || S.qrWithAmount === 'true';
   S.maxPendingPerEmail = Math.max(1, Math.min(20, Number(S.maxPendingPerEmail) || 2));
   S.maxRequestsPerDay = Math.max(1, Math.min(500, Number(S.maxRequestsPerDay) || 25));
   S.pendingExpiryHours = Math.max(1, Math.min(720, Number(S.pendingExpiryHours) || 24));
@@ -243,38 +255,45 @@ function core_btn(href, label, color) {
 }
 function core_qrImg(ctx, S, b) {
   const upi = core_upiLink(S, b.price, b.id);
-  const src = ctx.links.qr ? ctx.links.qr(upi) : 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(upi);
+  // Live mode attaches the QR inside the email (cid:upiqr) — external image links look spammy.
+  const src = ctx.inlineQr ? 'cid:upiqr' : 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(upi);
   return '<div style="text-align:center;margin:16px 0;padding:16px;border:1px dashed #cfc8b8;border-radius:12px">' +
     '<div style="font-size:13px;color:#6b665c">Scan with any UPI app to pay</div>' +
-    '<img src="' + core_esc(src) + '" width="220" height="220" alt="UPI QR" style="margin:10px auto;display:block">' +
+    '<img src="' + core_esc(src) + '" width="220" height="220" alt="UPI QR code" style="margin:10px auto;display:block">' +
     '<div style="font-size:22px;font-weight:bold">' + core_money(b.price) + '</div>' +
-    '<div style="font-size:13px;color:#6b665c">UPI ID: <b>' + core_esc(S.upiId) + '</b></div></div>';
+    '<div style="font-size:13px;color:#6b665c">UPI ID: <b>' + core_esc(S.upiId) + '</b></div>' +
+    '<div style="font-size:13px;color:#6b665c;margin-top:6px">' + core_esc(core_payHint(S, b)) + '</div></div>';
 }
 
 function core_mailOwnerRequest(b, S, ctx) {
   const inner = '<p>New booking request — please confirm or reject.</p>' + core_mailTable(b) +
-    core_btn(ctx.links.decide(b, 'confirm'), '✔ Confirm slot', '#2f7d4f') +
-    core_btn(ctx.links.decide(b, 'reject'), '✖ Reject', '#b4442f') +
+    core_btn(ctx.links.decide(b, 'confirm'), 'Confirm slot', '#2f7d4f') +
+    core_btn(ctx.links.decide(b, 'reject'), 'Reject', '#b4442f') +
     '<p style="font-size:12px;color:#6b665c;margin-top:16px">You can also manage this from your admin panel.</p>';
-  return { to: S.ownerEmail || (ctx.ownerEmail && ctx.ownerEmail()) || '', subject: 'New request: ' + b.name + ' — ' + b.serviceName + ' (' + core_fmtDate(b.date) + ' ' + core_fmtTime(b.time) + ')', html: core_mailWrap(S, 'New booking request', inner) };
+  return { to: S.ownerEmail || (ctx.ownerEmail && ctx.ownerEmail()) || '', subject: 'Booking request from ' + b.name + ' - ' + b.serviceName + ', ' + core_fmtDate(b.date) + ' ' + core_fmtTime(b.time), html: core_mailWrap(S, 'New booking request', inner) };
 }
 function core_mailConfirmed(b, S, ctx) {
-  const inner = '<p>Hi ' + core_esc(b.name) + ', your ' + (b.date ? 'session is <b>confirmed</b> 🎉' : 'receipt is ready') + '</p>' + core_mailTable(b) +
-    (b.payment === 'paid' ? '<p style="color:#2f7d4f;font-weight:bold">Payment received — thank you!</p>' : core_qrImg(ctx, S, b)) +
-    core_btn(ctx.links.receipt(b, S), 'View / download receipt') +
+  const unpaid = b.payment !== 'paid';
+  const inner = '<p>Hi ' + core_esc(b.name) + ', your ' + (b.date ? 'session is <b>confirmed</b>.' : 'receipt is ready.') + '</p>' + core_mailTable(b) +
+    (unpaid ? core_qrImg(ctx, S, b) : '<p style="color:#2f7d4f;font-weight:bold">Payment received. Thank you!</p>') +
+    core_btn(ctx.links.receipt(b, S), 'View or download receipt') +
     (S.receiptNote ? '<p style="font-size:13px;color:#6b665c;margin-top:16px">' + core_esc(S.receiptNote) + '</p>' : '');
-  return { to: b.email, subject: (b.date ? 'Confirmed: ' : 'Receipt: ') + b.serviceName + ' — ' + b.id, html: core_mailWrap(S, b.date ? 'Booking confirmed' : 'Your receipt', inner) };
+  return {
+    to: b.email, subject: (b.date ? 'Your session is confirmed - ' : 'Your receipt - ') + b.serviceName + ' (' + b.id + ')',
+    html: core_mailWrap(S, b.date ? 'Booking confirmed' : 'Your receipt', inner),
+    qr: unpaid ? core_upiLink(S, b.price, b.id) : ''
+  };
 }
 function core_mailPaid(b, S, ctx) {
   const inner = '<p>Hi ' + core_esc(b.name) + ', we have received your payment of <b>' + core_money(b.price) + '</b>. Thank you!</p>' +
     core_mailTable(b) + core_btn(ctx.links.receipt(b, S), 'View paid receipt');
-  return { to: b.email, subject: 'Payment received — ' + b.id, html: core_mailWrap(S, 'Payment received', inner) };
+  return { to: b.email, subject: 'Payment received - receipt ' + b.id, html: core_mailWrap(S, 'Payment received', inner) };
 }
 function core_mailDeclined(b, S, why) {
   const inner = '<p>Hi ' + core_esc(b.name) + ', sorry — your request for <b>' + core_esc(core_fmtDate(b.date) + ' ' + core_fmtTime(b.time)) +
     '</b> could not be ' + (why === 'cancelled' ? 'kept and has been cancelled' : 'confirmed') + '. Please pick another slot on the website.</p>' + core_mailTable(b) +
     (S.siteUrl ? core_btn(S.siteUrl, 'Choose another slot') : '');
-  return { to: b.email, subject: (why === 'cancelled' ? 'Cancelled: ' : 'Not available: ') + b.serviceName + ' — ' + b.id, html: core_mailWrap(S, why === 'cancelled' ? 'Booking cancelled' : 'Slot not available', inner) };
+  return { to: b.email, subject: (why === 'cancelled' ? 'Your booking was cancelled - ' : 'Slot not available - ') + b.serviceName + ' (' + b.id + ')', html: core_mailWrap(S, why === 'cancelled' ? 'Booking cancelled' : 'Slot not available', inner) };
 }
 function core_send(ctx, mail) {
   if (!mail || !mail.to) return false;

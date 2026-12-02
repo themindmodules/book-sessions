@@ -381,6 +381,8 @@ function paneSettings() {
       ${f('tagline', 'Headline on booking page')}
       <div class="row">${f('upiId', 'UPI ID (QR pays to this)', 'placeholder="name@okaxis"')}${f('payeeName', 'Payee name shown in UPI app')}</div>
       <div class="row">${f('ownerEmail', 'Your email (booking requests come here)', 'type="email"')}${f('siteUrl', 'Website URL (GitHub Pages)', 'placeholder="https://username.github.io/sessions"')}</div>
+      <label class="switch field"><input type="checkbox" id="st_qrWithAmount" ${S.qrWithAmount ? 'checked' : ''}> Put the amount inside the QR</label>
+      <p class="small muted" style="margin:-8px 0 14px">Keep this <b>off</b> for a personal UPI ID: Google Pay / PhonePe often decline “for security reasons” when a personal QR has a pre-filled amount. Turn it on once you use a business / merchant UPI ID.</p>
       <div class="field"><label class="f" for="st_receiptNote">Note printed on receipts</label><textarea class="input" id="st_receiptNote">${esc(S.receiptNote || '')}</textarea></div>
     </div>
     <div class="card pad" style="max-width:760px;margin-bottom:16px">
@@ -402,6 +404,7 @@ function paneSettings() {
     ['businessName', 'ownerName', 'tagline', 'upiId', 'payeeName', 'ownerEmail', 'siteUrl', 'receiptNote', 'windowDays', 'minNoticeHours', 'maxPendingPerEmail', 'maxRequestsPerDay', 'pendingExpiryHours']
       .forEach(k => { ns[k] = $('#st_' + k).value.trim(); });
     ns.siteUrl = ns.siteUrl.replace(/\/+$/, '');
+    ns.qrWithAmount = $('#st_qrWithAmount').checked;
     ns.slotsByDay = {};
     for (let i = 0; i < 7; i++) ns.slotsByDay[String(i)] = $('#day' + i).value.split(',').map(x => x.trim()).filter(Boolean);
     act('admin.saveConfig', { config: { settings: ns, services: DATA.config.services } }, 'Settings saved').catch(() => { });
