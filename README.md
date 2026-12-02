@@ -34,7 +34,7 @@ Payment aaya → admin panel → "Mark paid" (+ UTR) → transaction record ho g
 4. **+ (Add file) → Script** → naam `Core` → poora `core.js` paste karo.
 5. ⚙ **Project Settings** → "Show appsscript.json" tick karo → `appsscript.json` mein `apps-script/appsscript.json` paste karo (timezone India).
 6. **Project Settings → Script properties** mein add karo:
-   - `ADMIN_KEY` = lamba secret, kam se kam 12 characters (jaise `k9#Ravi-Sessions-2026!x`). **Kisi ko mat batana.**
+   - `ADMIN_KEY` = apna banaya hua lamba random secret, kam se kam 16 characters. Password manager se generate karo. **Kisi example key ko copy mat karna, kisi ko mat batana.**
    - `OWNER_EMAIL` = jis email pe booking requests aani chahiye (optional).
 7. Editor mein function `setup` select karke **Run** → Google permission maangega → Allow.
 8. **Deploy → New deployment → Web app** → Execute as **Me**, Who has access **Anyone** → Deploy → URL copy karo.
